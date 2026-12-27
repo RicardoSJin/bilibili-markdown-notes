@@ -8,14 +8,16 @@
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 
-  function safeUrl(value) {
-    const url = String(value).trim();
-    return /^(https?:\/\/|mailto:|#)/i.test(url) ? escapeHtml(url) : "#";
+  // 传入的地址已随整行转义过，这里只校验协议，不能再次转义（否则 & 会变成 &amp;amp;）。
+  function safeUrl(escapedValue) {
+    const url = String(escapedValue).trim();
+    return /^(https?:\/\/|mailto:|#)/i.test(url) ? url : "#";
   }
 
   function inline(source, state) {
     const code = [];
     const images = [];
+    const links = [];
     const registerImage = (reference, alt) => {
       const index = state.imageRefs.length;
       const ref = String(reference).trim();
@@ -36,13 +38,19 @@
       }
     );
     text = escapeHtml(text);
-    text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => `<a href="${safeUrl(href)}">${label}</a>`);
+    // 链接的开始标签先换成占位符，避免地址里的 _ 和 * 被当成斜体；地址允许一层括号。
+    text = text.replace(/\[([^\]]+)\]\(((?:[^()]|\([^()]*\))+)\)/g, (_, label, href) => {
+      links.push(`<a href="${safeUrl(href)}">`);
+      return `\u0000LINK${links.length - 1}\u0000${label}</a>`;
+    });
     text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    text = text.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+    // 下划线只在词边界表示强调，snake_case 这类标识符保持原样。
+    text = text.replace(/(?<![\p{L}\p{N}_])__([^_]+)__(?![\p{L}\p{N}_])/gu, "<strong>$1</strong>");
     text = text.replace(/~~([^~]+)~~/g, "<s>$1</s>");
     text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
-    text = text.replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>");
+    text = text.replace(/(?<![\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/gu, "<em>$1</em>");
     return text
+      .replace(/\u0000LINK(\d+)\u0000/g, (_, index) => links[Number(index)])
       .replace(/\u0000CODE(\d+)\u0000/g, (_, index) => code[Number(index)])
       .replace(/\u0000IMAGE(\d+)\u0000/g, (_, index) => images[Number(index)]);
   }
@@ -52,7 +60,8 @@
   }
 
   function tableCells(line) {
-    return line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+    // \| 是单元格内的竖线（Obsidian 表格里的图片尺寸也这样写），不是分隔符。
+    return line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.replaceAll("\\|", "|").trim());
   }
 
   function isTableDataRow(line, columnCount, boundary) {
@@ -84,6 +93,7 @@
     const html = [];
     let paragraph = [];
     let listType = null;
+    let title = "";
 
     const flushParagraph = () => {
       if (!paragraph.length) return;
@@ -98,15 +108,18 @@
 
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
-      const fence = line.match(/^\s*```\s*([\w+-]*)\s*$/);
+      // 支持 ``` 与 ~~~、更长的围栏，以及语言名后的附加说明（如 ```python title="a.py"）。
+      const fence = line.match(/^\s*(`{3,}|~{3,})\s*([^\s`]*)([^`]*)$/);
       if (fence) {
         flushParagraph(); closeList();
         const codeLines = [];
         index += 1;
-        while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) {
+        const closing = new RegExp(`^\\s*${fence[1][0]}{${fence[1].length},}\\s*$`);
+        while (index < lines.length && !closing.test(lines[index])) {
           codeLines.push(lines[index]); index += 1;
         }
-        const language = fence[1] ? ` class="language-${escapeHtml(fence[1])}"` : "";
+        const languageName = fence[2].match(/^[\w+#.-]+/)?.[0];
+        const language = languageName ? ` class="language-${escapeHtml(languageName)}"` : "";
         html.push(`<pre><code${language}>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
         continue;
       }
@@ -140,8 +153,12 @@
       if (heading) {
         flushParagraph(); closeList();
         const level = heading[1].length;
-        if (level === 1) continue;
-        const headingSizes = { 2: "24px", 3: "22px", 4: "20px", 5: "18px", 6: "17px" };
+        // 第一个 H1 是笔记名，不写入正文；其余 H1 属于正文，不能丢弃。
+        if (level === 1 && !title) {
+          title = heading[2].replace(/\s+#+\s*$/, "").trim();
+          continue;
+        }
+        const headingSizes = { 1: "24px", 2: "24px", 3: "22px", 4: "20px", 5: "18px", 6: "17px" };
         const headingText = inline(heading[2].replace(/\s+#+\s*$/, ""), state);
         html.push(`<p class="md-heading md-heading-${level}"><strong><span style="font-size: ${headingSizes[level]};">${headingText}</span></strong></p>`);
         continue;
@@ -184,12 +201,11 @@
     }
     flushParagraph(); closeList();
 
-    const titleMatch = source.match(/^#\s+(.+)$/m);
-    const plainText = source.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+    const plainText = source.trim();
     return {
       html: html.join(""),
       plainText,
-      title: titleMatch ? titleMatch[1].replace(/\s+#+\s*$/, "").trim() : "",
+      title,
       images: state.imageRefs.length,
       tables: state.imageRefs.filter((image) => image.kind === "table").length,
       localImages: state.imageRefs.filter((image) => image.kind !== "table").length,
