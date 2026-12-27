@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Markdown 转 Bilibili 笔记",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "读取本地 Markdown，转换为适合粘贴到 Bilibili 笔记编辑器的富文本。",
   "permissions": ["activeTab", "tabs", "clipboardWrite"],
   "action": {

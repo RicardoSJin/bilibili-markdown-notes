@@ -65,7 +65,7 @@ Markdown 转 Bilibili 笔记：一个 Chrome / Edge Manifest V3 扩展。在弹�
 
 - 逐行扫描的手写解析器，输出 `{ html, plainText, title, images, tables, localImages, imageRefs, characters }`；`plainText` 是去掉 YAML front matter 后的原始 Markdown，用于普通文本框写入和剪贴板 `text/plain`
 - 块级：围栏代码块（仅 ` ``` `，不认 `~~~`；未闭合会吞掉后面所有内容）、表格、ATX 标题、分隔线、引用（连续 `>` 行合并、`<br>` 换行）、有序 / 无序 / 任务列表（`☑` / `☐`）、段落
-- H1 不写入正文，第一个 `# ` 只作为 `title` 显示在弹窗；H2–H6 输出为 `<p class="md-heading-N"><strong><span style="font-size: …">`，字号 24 / 22 / 20 / 18 / 17px
+- 第一个 H1（代码块外）只作为 `title` 显示在弹窗，不写入正文；其余 H1 与 H2 同为 24px；H2–H6 输出为 `<p class="md-heading-N"><strong><span style="font-size: …">`，字号 24 / 22 / 20 / 18 / 17px
 - 每个非空普通行单独成一个 `<p>`（Bilibili 会清理软换行，合并成一段会粘连）
 - 列表：不支持嵌套，缩进的子项会被拉平到同一层；列表项后连续缩进 ≥2 空格的非列表行作为该项内的 `<br>` 续行；`<ol>` 不保留起始编号
 - 行内：行内代码、粗体（`**` / `__`）、斜体（`*` / `_`）、删除线、`[文字](链接)`。不支持嵌套强调、引用式链接、Setext 标题、自动链接；`_` 斜体会误伤 `snake_case`

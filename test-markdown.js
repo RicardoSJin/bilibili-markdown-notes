@@ -64,4 +64,26 @@ const unsafe = convert("[危险](javascript:alert(1)) <script>alert(1)</script>"
 assert.match(unsafe.html, /href="#"/);
 assert.doesNotMatch(unsafe.html, /<script>/);
 
+const links = convert("[参数](https://x.com/?a=1&b=2) [下划线](https://x.com/foo_bar_baz*1*) [括号](https://en.wikipedia.org/wiki/A_(b)) [**粗**](https://x.com)");
+assert.match(links.html, /href="https:\/\/x\.com\/\?a=1&amp;b=2"/);
+assert.match(links.html, /href="https:\/\/x\.com\/foo_bar_baz\*1\*">下划线<\/a>/);
+assert.match(links.html, /href="https:\/\/en\.wikipedia\.org\/wiki\/A_\(b\)">括号<\/a>/);
+assert.match(links.html, /<a href="https:\/\/x\.com"><strong>粗<\/strong><\/a>/);
+assert.doesNotMatch(convert('[x](https://x.com/"onclick="alert(1))').html, /"onclick/);
+
+const underscores = convert("变量 snake_case_name 和 __init__ 与 _斜体_、__加粗__。");
+assert.equal(underscores.html, "<p>变量 snake_case_name 和 <strong>init</strong> 与 <em>斜体</em>、<strong>加粗</strong>。</p>");
+
+const fences = convert("```python title=\"a.py\"\nprint(1)\n```\n\n正文\n\n~~~js\na<b\n~~~\n\n````md\n```js\nx\n```\n````\n\n结尾");
+assert.equal(fences.html, '<pre><code class="language-python">print(1)</code></pre><p>正文</p><pre><code class="language-js">a&lt;b</code></pre><pre><code class="language-md">```js\nx\n```</code></pre><p>结尾</p>');
+assert.match(convert("行内 ```代码``` 不是围栏").html, /^<p>/);
+
+const multipleH1 = convert("# 笔记名\n引言\n# 第二章\n内容");
+assert.equal(multipleH1.title, "笔记名");
+assert.match(multipleH1.html, /^<p>引言<\/p><p class="md-heading md-heading-1"><strong><span style="font-size: 24px;">第二章/);
+assert.equal(convert("```sh\n# install deps\n```\n正文").title, "");
+
+const escapedPipes = convert("| a | b |\n|---|---|\n| x\\|y | 2 |\n| ![[p.png\\|100]] | 3 |");
+assert.equal(JSON.stringify(escapedPipes.imageRefs[0].table.rows), JSON.stringify([["x|y", "2"], ["100", "3"]]));
+
 console.log("markdown conversion tests passed");
